@@ -35,6 +35,35 @@ jobs:
           sudo apt-get clean
           df -h /
 
+      - name: Configure ccache
+        run: |
+          set -euo pipefail
+          CACHE_DIR="${{ github.workspace }}/.ccache"
+          LDCACHE_DIR="${{ github.workspace }}/.ld_cache"
+          mkdir -p "$CACHE_DIR" "$LDCACHE_DIR"
+          SETTINGS=(
+            "CCACHE_DIR=$CACHE_DIR"
+            "LDCACHE_DIR=$LDCACHE_DIR"
+            "CCACHE_MAXSIZE=5G"
+            "CCACHE_COMPILERCHECK=content"
+            "CCACHE_BASEDIR=${GITHUB_WORKSPACE}"
+            "CCACHE_NOHASHDIR=true"
+            "CCACHE_COMPRESSION=true"
+            "CCACHE_COMPRESSION_LEVEL=3"
+            "CCACHE_DIRECT=true"
+            "CCACHE_IS_KERNEL_COMPILING=true"
+            "CCACHE_UMASK=002"
+            "CCACHE_LOGFILE=${{ github.workspace }}/ccache.log"
+            "CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime,pch_defines,system_headers,locale"
+          )
+          for setting in "${SETTINGS[@]}"; do
+            echo "$setting" >> "$GITHUB_ENV"
+          done
+          if ccache --help 2>&1 | grep -q 'depend_mode'; then
+            echo "CCACHE_DEPEND=true" >> "$GITHUB_ENV"
+          fi
+          ccache --version | head -1
+
       - name: Build kernel with KernelSU-Next + SUSFS
         id: build
         uses: WildKernels/OnePlus_KernelSU_SUSFS/.github/actions/build-kernel@main
