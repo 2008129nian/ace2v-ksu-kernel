@@ -18,18 +18,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 官方 v2.4.0-r1 recipe: KSUN + SUSFS v2.4.0, both pinned to the paired 2026-11-09 commits
           - ksu_type: KSUN
-            ksu_hash: e644684d5947f36660c6a4421cc6cbb4640f8591
+            ksu_hash: 59c3efbd37580a124f8280f5761a8c317fc331e7
             susfs_hash: 5436438b5cc77f146e04f71070da153dabe17a9d
             susfs: true
-            tag: KSUN-SUSFS-v2.4.0
-          # Fallback: pure KernelSU (no SUSFS), sidesteps every patch conflict
-          - ksu_type: KSU
-            ksu_hash: ''
+            tag: KSUN-33497-SUSFS-v2.4.0
+          - ksu_type: KSUN
+            ksu_hash: 59c3efbd37580a124f8280f5761a8c317fc331e7
             susfs_hash: ''
             susfs: false
-            tag: KSU-only
+            tag: KSUN-33497-noSUSFS
     steps:
       - name: Checkout manifests
         uses: actions/checkout@v6
@@ -94,15 +92,25 @@ jobs:
           debug: false
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Dump step results
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run view "${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --json jobs > jobs.json 2>/dev/null || true
+          jq -r '.jobs[] | "## " + .name + " -> " + .conclusion, (.steps[] | "   " + (.number|tostring) + " " + .name + " = " + .conclusion)' jobs.json 2>/dev/null | head -80 || true
+
       - name: Dump failure log
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run view "${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --log-failed > failed.log 2>&1 || true
+          for i in $(seq 1 20); do
+            gh run view "${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --log-failed > failed.log 2>&1 || true
+            if [ -s failed.log ] && ! grep -q "still in progress" failed.log; then break; fi
+            sleep 15
+          done
           echo "=== log size: $(wc -c < failed.log) ==="
-          ls -la . manifests 2>/dev/null | head -30 || true
-          tail -c 4000 failed.log || true
           tag="log-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$tag" failed.log --repo "$GITHUB_REPOSITORY" --title "failure-log-${{ github.run_number }}" || true
 
@@ -136,4 +144,4 @@ jobs:
           if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip produced"; exit 1; fi
           tag="ace2v-ksu-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$tag" \
-            --notes "OnePlus Ace 2V (PHP110 / MT6983 / kernel 5.10) - KernelSU-Next + SUSFS"
+            --notes "OnePlus Ace 2V (PHP110 / MT6983 / kernel 5.10) - KernelSU-Next 33497 + SUSFS v2.4.0"
