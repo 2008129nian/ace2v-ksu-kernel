@@ -11,17 +11,25 @@ on:
 
 jobs:
   build:
-    name: Build (${{ matrix.ksu_type }} / susfs=${{ matrix.susfs }})
+    name: Build (PHP110 / MT6983 / 5.10 / ${{ matrix.tag }})
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { ksu_type: KSU,  susfs: true }
-          - { ksu_type: KSU,  susfs: false }
-          - { ksu_type: KSUN, susfs: true }
-          - { ksu_type: KSUN, susfs: false }
+          # 官方 v2.4.0-r1 recipe: KSUN + SUSFS v2.4.0, both pinned to the paired 2026-11-09 commits
+          - ksu_type: KSUN
+            ksu_hash: e644684d5947f36660c6a4421cc6cbb4640f8591
+            susfs_hash: 5436438b5cc77f146e04f71070da153dabe17a9d
+            susfs: true
+            tag: KSUN-SUSFS-v2.4.0
+          # Fallback: pure KernelSU (no SUSFS), sidesteps every patch conflict
+          - ksu_type: KSU
+            ksu_hash: ''
+            susfs_hash: ''
+            susfs: false
+            tag: KSU-only
     steps:
       - name: Checkout manifests
         uses: actions/checkout@v6
@@ -72,14 +80,14 @@ jobs:
           fi
           ccache --version | head -1
 
-      - name: Build kernel
+      - name: Build kernel with KernelSU-Next + SUSFS
         id: build
         uses: WildKernels/OnePlus_KernelSU_SUSFS/.github/actions/build-kernel@main
         with:
           op_config_json: '{"model":"OP-ACE-2V","soc":"dimensity9000","branch":"wild/mt6983","manifest":"oneplus_ace2v_w.xml","android_version":"android12","kernel_version":"5.10","os_version":"A16","lto":"thin","zyc_compiler":"","c_compiler":"kernel_platform/prebuilts-master/clang/host/linux-x86/clang-r416183c/bin","rust_compiler":"","bindgen":"","rust_build":false,"hmbird":false,"susfs":${{ matrix.susfs }},"opt":true,"ds":true,"bbg":true,"bbr":true,"bbr3":true,"ttl":true,"ip_set":true,"unicode":true,"ntsync":true,"sdp900ma":true,"usbadb_gate":true,"blacklist_modules":"kernelsu,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qcom_iommu_debug,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug","uname":"OP-WILD"}'
           ksu_type: ${{ matrix.ksu_type }}
-          ksu_branch_or_hash: ''
-          susfs_commit_hash_or_branch: ''
+          ksu_branch_or_hash: ${{ matrix.ksu_hash }}
+          susfs_commit_hash_or_branch: ${{ matrix.susfs_hash }}
           optimize_level: O2
           mlgo: true
           clean: false
@@ -90,18 +98,13 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
         run: |
-          set -uo pipefail
-          for i in $(seq 1 40); do
-            gh run view "$RUN_ID" --repo "$REPO" --log-failed > failed.log 2>/dev/null || true
-            if [ -s failed.log ] && ! grep -q "still in progress" failed.log; then break; fi
-            sleep 10
-          done
+          gh run view "${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --log-failed > failed.log 2>&1 || true
           echo "=== log size: $(wc -c < failed.log) ==="
-          tag="log-${{ matrix.ksu_type }}-${{ matrix.susfs }}-$(date -u +%Y%m%d-%H%M%S)"
-          gh release create "$tag" failed.log --repo "$REPO" --title "$tag" || true
+          ls -la . manifests 2>/dev/null | head -30 || true
+          tail -c 4000 failed.log || true
+          tag="log-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "$tag" failed.log --repo "$GITHUB_REPOSITORY" --title "failure-log-${{ github.run_number }}" || true
 
       - name: Build summary
         if: always()
@@ -133,4 +136,4 @@ jobs:
           if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip produced"; exit 1; fi
           tag="ace2v-ksu-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$tag" \
-            --notes "OnePlus Ace 2V (PHP110 / MT6983 / kernel 5.10) - KSU/KSUN, SUSFS optional"
+            --notes "OnePlus Ace 2V (PHP110 / MT6983 / kernel 5.10) - KernelSU-Next + SUSFS"
