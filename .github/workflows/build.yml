@@ -5,8 +5,6 @@ permissions:
   actions: read
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -92,28 +90,6 @@ jobs:
           debug: false
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Dump step results
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run view "${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --json jobs > jobs.json 2>/dev/null || true
-          jq -r '.jobs[] | "## " + .name + " -> " + .conclusion, (.steps[] | "   " + (.number|tostring) + " " + .name + " = " + .conclusion)' jobs.json 2>/dev/null | head -80 || true
-
-      - name: Dump failure log
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for i in $(seq 1 20); do
-            gh run view "${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --log-failed > failed.log 2>&1 || true
-            if [ -s failed.log ] && ! grep -q "still in progress" failed.log; then break; fi
-            sleep 15
-          done
-          echo "=== log size: $(wc -c < failed.log) ==="
-          tag="log-$(date -u +%Y%m%d-%H%M%S)"
-          gh release create "$tag" failed.log --repo "$GITHUB_REPOSITORY" --title "failure-log-${{ github.run_number }}" || true
-
       - name: Build summary
         if: always()
         run: |
@@ -121,27 +97,3 @@ jobs:
           echo "ksu: ${{ steps.build.outputs.ksu_version }}" >> $GITHUB_STEP_SUMMARY
           echo "susfs: ${{ steps.build.outputs.susfs_version }}" >> $GITHUB_STEP_SUMMARY
           echo "zip: ${{ steps.build.outputs.zip_name }}" >> $GITHUB_STEP_SUMMARY
-
-  publish:
-    name: Publish flashable zip
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-      - name: List
-        run: ls -lR dist | head -40
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          shopt -s globstar nullglob
-          files=(dist/**/*.zip)
-          if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip produced"; exit 1; fi
-          tag="ace2v-ksu-$(date -u +%Y%m%d-%H%M%S)"
-          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$tag" \
-            --notes "OnePlus Ace 2V (PHP110 / MT6983 / kernel 5.10) - KernelSU-Next 33497 + SUSFS v2.4.0"
