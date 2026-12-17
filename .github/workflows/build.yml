@@ -5,11 +5,13 @@ permissions:
   actions: read
 
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build (PHP110 / MT6983 / 5.10 / ${{ matrix.tag }})
+    name: Build (${{ matrix.tag }})
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
@@ -20,12 +22,14 @@ jobs:
             ksu_hash: 59c3efbd37580a124f8280f5761a8c317fc331e7
             susfs_hash: 5436438b5cc77f146e04f71070da153dabe17a9d
             susfs: true
+            usbadb: true
             tag: KSUN-33497-SUSFS-v2.4.0
-          - ksu_type: KSUN
-            ksu_hash: 59c3efbd37580a124f8280f5761a8c317fc331e7
-            susfs_hash: ''
-            susfs: false
-            tag: KSUN-33497-noSUSFS
+          - ksu_type: KSU
+            ksu_hash: ''
+            susfs_hash: 5436438b5cc77f146e04f71070da153dabe17a9d
+            susfs: true
+            usbadb: false
+            tag: KSU-SUSFS-v2.4.0
     steps:
       - name: Checkout manifests
         uses: actions/checkout@v6
@@ -76,11 +80,11 @@ jobs:
           fi
           ccache --version | head -1
 
-      - name: Build kernel with KernelSU-Next + SUSFS
+      - name: Build kernel
         id: build
         uses: WildKernels/OnePlus_KernelSU_SUSFS/.github/actions/build-kernel@main
         with:
-          op_config_json: '{"model":"OP-ACE-2V","soc":"dimensity9000","branch":"wild/mt6983","manifest":"oneplus_ace2v_w.xml","android_version":"android12","kernel_version":"5.10","os_version":"A16","lto":"thin","zyc_compiler":"","c_compiler":"kernel_platform/prebuilts-master/clang/host/linux-x86/clang-r416183c/bin","rust_compiler":"","bindgen":"","rust_build":false,"hmbird":false,"susfs":${{ matrix.susfs }},"opt":true,"ds":true,"bbg":true,"bbr":true,"bbr3":true,"ttl":true,"ip_set":true,"unicode":true,"ntsync":true,"sdp900ma":true,"usbadb_gate":true,"blacklist_modules":"kernelsu,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qcom_iommu_debug,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug","uname":"OP-WILD"}'
+          op_config_json: '{"model":"OP-ACE-2V","soc":"dimensity9000","branch":"wild/mt6983","manifest":"oneplus_ace2v_w.xml","android_version":"android12","kernel_version":"5.10","os_version":"A16","lto":"thin","zyc_compiler":"","c_compiler":"kernel_platform/prebuilts-master/clang/host/linux-x86/clang-r416183c/bin","rust_compiler":"","bindgen":"","rust_build":false,"hmbird":false,"susfs":${{ matrix.susfs }},"opt":true,"ds":true,"bbg":true,"bbr":true,"bbr3":true,"ttl":true,"ip_set":true,"unicode":true,"ntsync":true,"sdp900ma":true,"usbadb_gate":${{ matrix.usbadb }},"blacklist_modules":"kernelsu,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qcom_iommu_debug,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug","uname":"OP-WILD"}'
           ksu_type: ${{ matrix.ksu_type }}
           ksu_branch_or_hash: ${{ matrix.ksu_hash }}
           susfs_commit_hash_or_branch: ${{ matrix.susfs_hash }}
@@ -90,10 +94,27 @@ jobs:
           debug: false
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build summary
-        if: always()
+  publish:
+    name: Publish flashable zip
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Inspect
         run: |
-          echo "kernel: ${{ steps.build.outputs.kernel_version }}" >> $GITHUB_STEP_SUMMARY
-          echo "ksu: ${{ steps.build.outputs.ksu_version }}" >> $GITHUB_STEP_SUMMARY
-          echo "susfs: ${{ steps.build.outputs.susfs_version }}" >> $GITHUB_STEP_SUMMARY
-          echo "zip: ${{ steps.build.outputs.zip_name }}" >> $GITHUB_STEP_SUMMARY
+          find dist -maxdepth 5 | head -80
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find dist -type f -name '*.zip')
+          echo "zips: ${#files[@]}"
+          if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip produced"; exit 1; fi
+          tag="ace2v-ksu-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$tag" \
+            --notes "Ace 2V / PHP110 / A16 / 5.10.236"
