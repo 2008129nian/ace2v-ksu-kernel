@@ -54,8 +54,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run view ${{ github.run_id }} --log-failed > failed.log 2>&1 || true
+          gh run view "${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --log-failed > failed.log 2>&1 || true
           echo "=== log size: $(wc -c < failed.log) ==="
+          ls -la . manifests 2>/dev/null | head -30 || true
           tail -c 4000 failed.log || true
           tag="log-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$tag" failed.log --repo "$GITHUB_REPOSITORY" --title "failure-log-${{ github.run_number }}" || true
