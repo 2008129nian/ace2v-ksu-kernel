@@ -15,45 +15,60 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Free disk space
+        continue-on-error: true
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
           df -h /
 
       - name: Rebuild valid clang cache asset
+        continue-on-error: true
         run: |
           set -o pipefail
           {
             set -x
-            set -euo pipefail
             SRC="https://github.com/fatalcoder524/OnePlus-Remote-Action-Build/releases/download/toolchain-cache/clang-d06d8047b1c95bb26a8e0e1b212ab56a97576d3e.tar.gz"
             TOP="linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c"
             OUT="clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz"
-            mkdir -p work
-            cd work
+            echo "STEP1 download"
+            mkdir -p work && cd work
             curl -L --retry 5 --retry-all-errors -o src.tar.gz "$SRC"
             ls -l src.tar.gz
+            echo "STEP2 gzip test"
             gzip -t src.tar.gz
+            echo "STEP3 extract"
             tar xzf src.tar.gz
             ls -d linux-x86-*/
             shopt -s nullglob
             dirs=(linux-x86-d06d8047*/)
-            echo "found ${#dirs[@]} dir(s)"
+            echo "dirs=${#dirs[@]}"
             mv "${dirs[0]}" "$TOP"
+            echo "STEP4 rename clang dir"
             if [ -d "$TOP/clang-r416183b" ]; then mv "$TOP/clang-r416183b" "$TOP/clang-r416183c"; fi
             ls "$TOP" | head -20
-            ls "$TOP/clang-r416183c/bin" | head -10 || true
+            ls "$TOP/clang-r416183c/bin" | head -10
+            echo "STEP5 repack"
             df -h .
             tar -I "pigz -p $(nproc)" -cf "../$OUT" "$TOP"
             cd ..
             ls -l "$OUT"
+            echo "STEP6 upload"
             gh release view toolchain-cache >/dev/null 2>&1 || gh release create toolchain-cache --title "Toolchains Mirror Cache" --notes "dedup toolchains for kernel build"
             gh release upload toolchain-cache "$OUT" --clobber
-            echo DONE_OK
+            echo "STEP7 verify"
+            curl -sIL "https://github.com/$GITHUB_REPOSITORY/releases/download/toolchain-cache/$OUT" | grep -i "^content-length" | tail -1
           } 2>&1 | tee fix.log
 
-      - name: Publish log on failure
-        if: failure()
+      - name: Publish log to fixlogs branch
+        if: always()
         run: |
-          tag="fixclang-$(date +%Y%m%d-%H%M%S)"
-          gh release create "$tag" fix.log --title "$tag" --notes "fix clang cache log" || true
+          mkdir -p /tmp/pub && cp fix.log /tmp/pub/fix.log
+          cd /tmp/pub
+          git init -q
+          git config user.email bot@example.com
+          git config user.name bot
+          git add fix.log
+          git commit -qm "fix log [skip ci]" || true
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:fixlogs
