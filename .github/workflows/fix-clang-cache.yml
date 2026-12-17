@@ -29,7 +29,7 @@ jobs:
           set -o pipefail
           {
             set -x
-            SRC="https://github.com/fatalcoder524/OnePlus-Remote-Action-Build/releases/download/toolchain-cache/clang-d06d8047b1c95bb26a8e0e1b212ab56a97576d3e.tar.gz"
+            SRC="https://github.com/fatalcoder524/OnePlus-Remote-Action-Build/releases/download/toolchain-cache/clang-c420e3ab93e51a2f2ab4f8e8b517463c34a7e8bd.tar.gz"
             TOP="linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c"
             OUT="clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz"
             echo "STEP1 download"
@@ -42,13 +42,14 @@ jobs:
             tar xzf src.tar.gz
             ls -d linux-x86-*/
             shopt -s nullglob
-            dirs=(linux-x86-d06d8047*/)
+            dirs=(linux-x86-c420e3ab*/)
             echo "dirs=${#dirs[@]}"
             mv "${dirs[0]}" "$TOP"
             echo "STEP4 rename clang dir"
-            if [ -d "$TOP/clang-r416183b" ]; then mv "$TOP/clang-r416183b" "$TOP/clang-r416183c"; fi
+            if [ -d "$TOP/clang-r450784e" ]; then mv "$TOP/clang-r450784e" "$TOP/clang-r416183c"; fi
             ls "$TOP" | head -20
             ls "$TOP/clang-r416183c/bin" | head -10
+            "$TOP/clang-r416183c/bin/clang" --version | head -2
             echo "STEP5 repack"
             df -h .
             tar -I "pigz -p $(nproc)" -cf "../$OUT" "$TOP"
@@ -57,8 +58,9 @@ jobs:
             echo "STEP6 upload"
             gh release view toolchain-cache >/dev/null 2>&1 || gh release create toolchain-cache --title "Toolchains Mirror Cache" --notes "dedup toolchains for kernel build"
             gh release upload toolchain-cache "$OUT" --clobber
-            echo "STEP7 verify"
+            echo "STEP7 verify size"
             curl -sIL "https://github.com/$GITHUB_REPOSITORY/releases/download/toolchain-cache/$OUT" | grep -i "^content-length" | tail -1
+            echo "STEP8 done"
           } 2>&1 | tee fix.log
 
       - name: Publish log to fixlogs branch
