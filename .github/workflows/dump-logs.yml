@@ -1,0 +1,27 @@
+name: Dump failure logs
+
+on:
+  workflow_run:
+    workflows: [ "Build Ace2V KernelSU Kernel" ]
+    types: [ completed ]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  dump:
+    if: ${{ github.event.workflow_run.conclusion != 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch failed log and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -uo pipefail
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > failed.log 2>&1 || true
+          echo "size: $(wc -c < failed.log)"
+          tail -c 2000 failed.log || true
+          tag="fail-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "$tag" failed.log --repo "$GITHUB_REPOSITORY" --title "fail-log-run-$RUN_ID" || true
