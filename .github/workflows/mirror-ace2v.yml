@@ -14,51 +14,32 @@ jobs:
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
+      SRC_REPO: fatalcoder524/OnePlus-Remote-Action-Build
     steps:
       - name: Ensure toolchain-cache release
         run: |
           gh release view toolchain-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create toolchain-cache --repo "$GITHUB_REPOSITORY" --title "Toolchains Mirror Cache" --notes "dedup toolchains for kernel build"
 
-      - name: Install aria2
-        run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends aria2 pigz
-
-      - name: Download and cache toolchains
+      - name: Copy cached toolchains from upstream
         run: |
           set -uo pipefail
-          CLO=https://git.codelinaro.org/clo/la
-          declare -A FILES
-          FILES[clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz]="$CLO/kernelplatform/prebuilts-master/clang/host/linux-x86/-/archive/0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz"
-          FILES[build-tools-10ab783184f77d3ea15bf666426a7138b0f62bfc.tar.gz]="$CLO/kernel/prebuilts/build-tools/-/archive/10ab783184f77d3ea15bf666426a7138b0f62bfc.tar.gz"
-          FILES[AnyKernel3-0b46673ae91aee8d60bd6ee257b4d56d3f6a0114.tar.gz]="https://github.com/WildKernels/AnyKernel3/archive/0b46673ae91aee8d60bd6ee257b4d56d3f6a0114.tar.gz"
           BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/toolchain-cache"
-          for name in "${!FILES[@]}"; do
-            url="${FILES[$name]}"
+          for name in \
+            AnyKernel3-0b46673ae91aee8d60bd6ee257b4d56d3f6a0114.tar.gz \
+            build-tools-10ab783184f77d3ea15bf666426a7138b0f62bfc.tar.gz \
+            clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz ; do
             echo "=== $name"
             code=$(curl -IsL -o /dev/null -w '%{http_code}' "$BASE/$name" || echo 000)
             if [ "$code" = "200" ]; then echo "already cached, skip"; continue; fi
-            ok=0
-            for attempt in 1 2 3 4 5 6 7 8; do
-              rm -f "$name"
-              if aria2c -x8 -s8 -k1M -j1 --file-allocation=none --console-log-level=warn \
-                   --retry-wait=15 --max-tries=3 \
-                   --header="User-Agent: Mozilla/5.0" \
-                   --header="Referer: https://git.codelinaro.org/" \
-                   -o "$name" "$url"; then ok=1; break; fi
-              echo "attempt $attempt failed, sleeping"; sleep 45
-            done
-            if [ "$ok" != "1" ]; then echo "::error::download failed: $name"; exit 1; fi
-            SIZE=$(stat -c%s "$name")
-            echo "$name size=$SIZE"
-            if [ "$SIZE" -gt 1900000000 ]; then
-              split -b 1500M -a 2 "$name" "$name.part"
-              for p in "$name".part*; do gh release upload toolchain-cache "$p" --clobber --repo "$GITHUB_REPOSITORY"; done
-            else
-              gh release upload toolchain-cache "$name" --clobber --repo "$GITHUB_REPOSITORY"
+            rm -rf dl && mkdir -p dl
+            if ! gh release download toolchain-cache --repo "$SRC_REPO" --pattern "$name" --dir dl --clobber; then
+              echo "::error::cannot fetch $name from $SRC_REPO"; exit 1
             fi
-            rm -f "$name"
-            df -h / | tail -1
+            ls -l dl
+            gh release upload toolchain-cache dl/"$name" --clobber --repo "$GITHUB_REPOSITORY"
           done
-          gh release view toolchain-cache --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
+      - name: Show cache assets
+        run: |
+          gh release view toolchain-cache --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
