@@ -1,0 +1,81 @@
+name: Build Ace2V KernelSU Kernel
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (PHP110 / MT6983 / 5.10)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Checkout manifests
+        uses: actions/checkout@v6
+        with:
+          repository: WildKernels/OnePlus_KernelSU_SUSFS
+          ref: main
+          sparse-checkout: |
+            manifests/
+          sparse-checkout-cone-mode: false
+
+      - name: Install dependencies
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*azure*.list || true
+          for i in 1 2 3 4 5; do sudo apt-get update -qq && break || sleep 3; done
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git curl ca-certificates build-essential clang lld flex bison libelf-dev libssl-dev \
+            libncurses-dev zlib1g-dev liblz4-tool libxml2-utils rsync unzip dwarves file python3 \
+            ccache jq bc dos2unix kmod libdw-dev elfutils pigz
+          sudo apt-get clean
+          df -h /
+
+      - name: Build kernel with KernelSU-Next + SUSFS
+        id: build
+        uses: WildKernels/OnePlus_KernelSU_SUSFS/.github/actions/build-kernel@main
+        with:
+          op_config_json: '{"model":"OP-ACE-2V","soc":"dimensity9000","branch":"wild/mt6983","manifest":"oneplus_ace2v_w.xml","android_version":"android12","kernel_version":"5.10","os_version":"A16","lto":"thin","zyc_compiler":"","c_compiler":"kernel_platform/prebuilts-master/clang/host/linux-x86/clang-r416183c/bin","rust_compiler":"","bindgen":"","rust_build":false,"hmbird":false,"susfs":true,"opt":true,"ds":true,"bbg":true,"bbr":true,"bbr3":true,"ttl":true,"ip_set":true,"unicode":true,"ntsync":true,"sdp900ma":true,"usbadb_gate":true,"blacklist_modules":"kernelsu,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qcom_iommu_debug,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug","uname":"OP-WILD"}'
+          ksu_type: KSUN
+          ksu_branch_or_hash: ''
+          susfs_commit_hash_or_branch: ''
+          optimize_level: O2
+          mlgo: true
+          clean: false
+          debug: false
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build summary
+        if: always()
+        run: |
+          echo "kernel: ${{ steps.build.outputs.kernel_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "ksu: ${{ steps.build.outputs.ksu_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "susfs: ${{ steps.build.outputs.susfs_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "zip: ${{ steps.build.outputs.zip_name }}" >> $GITHUB_STEP_SUMMARY
+
+  publish:
+    name: Publish flashable zip
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: List
+        run: ls -lR dist | head -40
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          files=(dist/**/*.zip)
+          if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip produced"; exit 1; fi
+          tag="ace2v-ksu-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$tag" \
+            --notes "OnePlus Ace 2V (PHP110 / MT6983 / kernel 5.10) - KernelSU-Next + SUSFS"
