@@ -1,0 +1,90 @@
++ SRC=https://github.com/fatalcoder524/OnePlus-Remote-Action-Build/releases/download/toolchain-cache/clang-c420e3ab93e51a2f2ab4f8e8b517463c34a7e8bd.tar.gz
++ TOP=linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c
++ OUT=clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz
++ echo 'STEP1 download'
+STEP1 download
++ mkdir -p work
++ cd work
++ curl -L --retry 5 --retry-all-errors -o src.tar.gz https://github.com/fatalcoder524/OnePlus-Remote-Action-Build/releases/download/toolchain-cache/clang-c420e3ab93e51a2f2ab4f8e8b517463c34a7e8bd.tar.gz
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+  1  650M    1 8462k    0     0  24.6M      0  0:00:26 --:--:--  0:00:26 24.6M 17  650M   17  114M    0     0  85.1M      0  0:00:07  0:00:01  0:00:06  105M 33  650M   33  220M    0     0  93.7M      0  0:00:06  0:00:02  0:00:04  105M 51  650M   51  332M    0     0  99.7M      0  0:00:06  0:00:03  0:00:03  108M 65  650M   65  423M    0     0  97.9M      0  0:00:06  0:00:04  0:00:02  104M 83  650M   83  540M    0     0   101M      0  0:00:06  0:00:05  0:00:01  106M 94  650M   94  615M    0     0  97.3M      0  0:00:06  0:00:06 --:--:--  100M100  650M  100  650M    0     0  97.9M      0  0:00:06  0:00:06 --:--:--  100M
++ ls -l src.tar.gz
+-rw-r--r-- 1 runner runner 681940775 Dec 17 16:07 src.tar.gz
++ echo 'STEP2 gzip test'
+STEP2 gzip test
++ gzip -t src.tar.gz
++ echo 'STEP3 extract'
+STEP3 extract
++ tar xzf src.tar.gz
++ ls -d linux-x86-c420e3ab93e51a2f2ab4f8e8b517463c34a7e8bd/
+linux-x86-c420e3ab93e51a2f2ab4f8e8b517463c34a7e8bd/
++ shopt -s nullglob
++ dirs=(linux-x86-c420e3ab*/)
++ echo dirs=1
+dirs=1
++ mv linux-x86-c420e3ab93e51a2f2ab4f8e8b517463c34a7e8bd/ linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c
++ echo 'STEP4 rename clang dir'
+STEP4 rename clang dir
++ '[' -d linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c/clang-r450784e ']'
++ mv linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c/clang-r450784e linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c/clang-r416183c
++ ls linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c
++ head -20
+Android.bp
+BINUTILS_KERNEL_DEPRECATION.md
+BUILD.bazel
+CleanSpec.mk
+GCC_4_9_DEPRECATION.md
+METADATA
+OWNERS
+README.md
+RELEASE_NOTES.md
+cc_toolchain_config.bzl
+cc_toolchain_constants.bzl
+cc_toolchain_features.bzl
+clang-r416183c
+clang-stable
+docs
+go.mod
+llvm-binutils-stable
+profiles
+soong
++ ls linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c/clang-r416183c/bin
++ head -10
+bisect_driver.py
+clang
+clang++
+clang++.real
+clang-14
+clang-check
+clang-cl
+clang-format
+clang-tidy
+clang-tidy.real
++ linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c/clang-r416183c/bin/clang --version
++ head -2
+Android (8508608, based on r450784e) clang version 14.0.7 (https://android.googlesource.com/toolchain/llvm-project 4c603efb0cca074e9238af8b4106c30add4418f6)
+Target: x86_64-unknown-linux-gnu
++ echo 'STEP5 repack'
+STEP5 repack
++ df -h .
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   44G  101G  31% /
+++ nproc
++ tar -I 'pigz -p 4' -cf ../clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c
++ cd ..
++ ls -l clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz
+-rw-r--r-- 1 runner runner 682276005 Dec 17 16:08 clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz
++ echo 'STEP6 upload'
+STEP6 upload
++ gh release view toolchain-cache
++ gh release upload toolchain-cache clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz --clobber
++ echo 'STEP7 verify size'
+STEP7 verify size
++ curl -sIL https://github.com/2008129nian/ace2v-ksu-kernel/releases/download/toolchain-cache/clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz
++ grep -i '^content-length'
++ tail -1
+content-length: 682276005
++ echo 'STEP8 done'
+STEP8 done
