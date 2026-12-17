@@ -1,6 +1,9 @@
 name: Publish run artifacts
 
 on:
+  push:
+    branches: [ main ]
+    paths: [ '.github/workflows/publish-run.yml' ]
   workflow_dispatch:
     inputs:
       run_id:
@@ -19,7 +22,7 @@ jobs:
       - name: Download artifacts of run
         uses: actions/download-artifact@v8
         with:
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ inputs.run_id || '50113780651' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: dist
           merge-multiple: true
@@ -42,4 +45,4 @@ jobs:
           if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip in artifacts"; exit 1; fi
           tag="ace2v-ksu-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$tag" \
-            --notes "OnePlus Ace 2V (PHP110 / MT6983 / 5.10.236) — built by 2008129nian/ace2v-ksu-kernel, run ${{ inputs.run_id }}"
+            --notes "OnePlus Ace 2V (PHP110 / MT6983 / 5.10.236) — built by 2008129nian/ace2v-ksu-kernel, run ${{ inputs.run_id || '50113780651' }}"
