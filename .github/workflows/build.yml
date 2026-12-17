@@ -2,6 +2,7 @@ name: Build Ace2V KernelSU Kernel
 
 permissions:
   contents: write
+  actions: read
 
 on:
   push:
@@ -47,6 +48,17 @@ jobs:
           clean: false
           debug: false
           github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Dump failure log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run view ${{ github.run_id }} --log-failed > failed.log 2>&1 || true
+          echo "=== log size: $(wc -c < failed.log) ==="
+          tail -c 4000 failed.log || true
+          tag="log-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "$tag" failed.log --repo "$GITHUB_REPOSITORY" --title "failure-log-${{ github.run_number }}" || true
 
       - name: Build summary
         if: always()
