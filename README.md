@@ -11,7 +11,7 @@
 
 1. 打开 Actions → `Build Ace2V KernelSU Kernel` → Run workflow（或直接 push 到 main）
 2. 等待编译完成（首次约 40-90 分钟）
-3. 下载 Artifact 里的 zip，进 TWRP/OFRP 直接刷入
+3. 下载 zip，进 TWRP/OFRP 刷入
 
 ## 前置条件
 
