@@ -11,9 +11,13 @@ on:
 
 jobs:
   build:
-    name: Build (PHP110 / MT6983 / 5.10)
+    name: Build (PHP110 / MT6983 / 5.10 / ${{ matrix.ksu_type }})
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        ksu_type: [ KSU, KSUN ]
     steps:
       - name: Checkout manifests
         uses: actions/checkout@v6
@@ -64,12 +68,12 @@ jobs:
           fi
           ccache --version | head -1
 
-      - name: Build kernel with KernelSU-Next + SUSFS
+      - name: Build kernel with KSU/KSUN + SUSFS
         id: build
         uses: WildKernels/OnePlus_KernelSU_SUSFS/.github/actions/build-kernel@main
         with:
           op_config_json: '{"model":"OP-ACE-2V","soc":"dimensity9000","branch":"wild/mt6983","manifest":"oneplus_ace2v_w.xml","android_version":"android12","kernel_version":"5.10","os_version":"A16","lto":"thin","zyc_compiler":"","c_compiler":"kernel_platform/prebuilts-master/clang/host/linux-x86/clang-r416183c/bin","rust_compiler":"","bindgen":"","rust_build":false,"hmbird":false,"susfs":true,"opt":true,"ds":true,"bbg":true,"bbr":true,"bbr3":true,"ttl":true,"ip_set":true,"unicode":true,"ntsync":true,"sdp900ma":true,"usbadb_gate":true,"blacklist_modules":"kernelsu,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qcom_iommu_debug,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug","uname":"OP-WILD"}'
-          ksu_type: KSUN
+          ksu_type: ${{ matrix.ksu_type }}
           ksu_branch_or_hash: ''
           susfs_commit_hash_or_branch: ''
           optimize_level: O2
@@ -120,4 +124,4 @@ jobs:
           if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip produced"; exit 1; fi
           tag="ace2v-ksu-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$tag" \
-            --notes "OnePlus Ace 2V (PHP110 / MT6983 / kernel 5.10) - KernelSU-Next + SUSFS"
+            --notes "OnePlus Ace 2V (PHP110 / MT6983 / kernel 5.10) - KSU + SUSFS"
