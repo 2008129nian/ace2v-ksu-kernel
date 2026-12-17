@@ -4,6 +4,12 @@ on:
   workflow_run:
     workflows: [ "Build Ace2V KernelSU Kernel" ]
     types: [ completed ]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: run id to dump
+        required: true
+        default: '0'
 
 permissions:
   contents: write
@@ -11,17 +17,23 @@ permissions:
 
 jobs:
   dump:
-    if: ${{ github.event.workflow_run.conclusion != 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'success' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Fetch failed log and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.run_id || github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
         run: |
           set -uo pipefail
-          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > failed.log 2>&1 || true
+          for i in $(seq 1 60); do
+            gh run view "$RUN_ID" --repo "$REPO" --log-failed > failed.log 2>/dev/null || true
+            if [ -s failed.log ] && ! grep -q "still in progress" failed.log; then break; fi
+            echo "waiting for log of run $RUN_ID (attempt $i)"
+            sleep 10
+          done
           echo "size: $(wc -c < failed.log)"
-          tail -c 2000 failed.log || true
           tag="fail-$(date -u +%Y%m%d-%H%M%S)"
-          gh release create "$tag" failed.log --repo "$GITHUB_REPOSITORY" --title "fail-log-run-$RUN_ID" || true
+          gh release create "$tag" failed.log --repo "$REPO" --title "fail-log-run-$RUN_ID" || true
