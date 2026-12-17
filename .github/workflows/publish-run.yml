@@ -5,11 +5,6 @@ on:
     branches: [ main ]
     paths: [ '.github/workflows/publish-run.yml' ]
   workflow_dispatch:
-    inputs:
-      run_id:
-        description: 'run id whose artifacts to publish'
-        required: true
-        default: '50113780651'
 
 permissions:
   contents: write
@@ -19,19 +14,17 @@ jobs:
   publish:
     runs-on: ubuntu-24.04
     steps:
-      - name: Download artifacts of run
+      - name: Download artifacts of run 50113780651
         uses: actions/download-artifact@v8
         with:
-          run-id: ${{ github.event.inputs.run_id || '50113780651' }}
+          run-id: 50113780651
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: dist
           merge-multiple: true
 
       - name: Inspect
         run: |
-          echo "=== dist tree ==="
-          find dist -maxdepth 4 -type f | head -60
-          du -sh dist || true
+          find dist -maxdepth 5 -type f | head -60 || true
 
       - name: Create release
         env:
@@ -39,8 +32,8 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t files < <(find dist -type f -name '*.zip')
-          echo "found ${#files[@]} zip(s)"
-          if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip in artifacts"; exit 1; fi
-          tag="ace2v-ksu-$(date -u +%Y%m%d-%H%M%S)"
+          echo "zips: ${#files[@]}"
+          if [ ${#files[@]} -eq 0 ]; then echo "::error::no zip"; exit 1; fi
+          tag="selfbuilt-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$tag" \
-            --notes "OnePlus Ace 2V (PHP110 / MT6983 / 5.10.236) - self-built by 2008129nian/ace2v-ksu-kernel"
+            --notes "Ace 2V self-built kernel run 50113780651"
