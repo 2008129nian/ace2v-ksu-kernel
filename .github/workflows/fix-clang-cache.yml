@@ -1,0 +1,40 @@
+name: Fix clang toolchain cache
+
+on:
+  push:
+    branches: [ fixclang ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Rebuild valid clang cache asset
+        run: |
+          set -euo pipefail
+          SRC="https://github.com/fatalcoder524/OnePlus-Remote-Action-Build/releases/download/toolchain-cache/clang-d06d8047b1c95bb26a8e0e1b212ab56a97576d3e.tar.gz"
+          TOP="linux-x86-0fc3d01a780023469b7acc18c56a9cf5099a6d6c"
+          OUT="clang-0fc3d01a780023469b7acc18c56a9cf5099a6d6c.tar.gz"
+          mkdir -p work && cd work
+          echo "downloading base clang (r416183b)..."
+          curl -L --retry 5 --retry-all-errors -o src.tar.gz "$SRC"
+          ls -l src.tar.gz
+          gzip -t src.tar.gz
+          tar xzf src.tar.gz
+          ls -d linux-x86-*/
+          mv linux-x86-d06d8047* "$TOP"
+          if [ -d "$TOP/clang-r416183b" ]; then mv "$TOP/clang-r416183b" "$TOP/clang-r416183c"; fi
+          ls "$TOP" | head -20
+          test -x "$TOP/clang-r416183c/bin/clang"
+          "$TOP/clang-r416183c/bin/clang" --version | head -3
+          df -h .
+          tar -I "pigz -p $(nproc)" -cf "../$OUT" "$TOP"
+          cd .. && ls -l "$OUT"
+          gh release view toolchain-cache >/dev/null 2>&1 || gh release create toolchain-cache --title "Toolchains Mirror Cache" --notes "dedup toolchains for kernel build"
+          gh release upload toolchain-cache "$OUT" --clobber
